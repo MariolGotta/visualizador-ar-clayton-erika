@@ -1,0 +1,16 @@
+# Arquivos Blender (muito grandes para GitHub)
+*.blend
+*.blend1
+
+# Arquivos IFC (grandes)
+*.ifc
+*.IFC
+
+# Sistema operacional
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editor
+.vscode/
+*.swp

@@ -1,0 +1,1438 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <meta name="description" content="Visualizador AR de Modelos Arquitetônicos 3D" />
+  <meta name="theme-color" content="#1a1a2e" />
+  <title>Visualizador AR Arquitetônico</title>
+  <link rel="manifest" href="manifest.json" />
+
+  <!-- Model Viewer -->
+  <script type="module" src="https://unpkg.com/@google/model-viewer/dist/model-viewer.min.js"></script>
+
+  <!-- QR Code -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+  <style>
+    /* ─── Reset & Base ─────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --obra-color:  #f97316;
+      --arq-color:   #3b82f6;
+      --bg:          #0f172a;
+      --surface:     #1e293b;
+      --surface2:    #334155;
+      --border:      #475569;
+      --text:        #f1f5f9;
+      --text-muted:  #94a3b8;
+      --accent:      #38bdf8;
+      --radius:      12px;
+      --shadow:      0 4px 24px rgba(0,0,0,.45);
+    }
+
+    html, body {
+      height: 100%;
+      font-family: system-ui, 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      overflow-x: hidden;
+    }
+
+    /* ─── Header ────────────────────────────────────────────── */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 20px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    header h1 {
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: var(--accent);
+      letter-spacing: .5px;
+    }
+    #project-title-display {
+      font-size: .85rem;
+      color: var(--text-muted);
+      margin-left: 10px;
+    }
+    .header-left { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+
+    /* ─── Layout: Desktop ───────────────────────────────────── */
+    .main-layout {
+      display: grid;
+      grid-template-columns: 1fr 360px;
+      grid-template-rows: auto;
+      height: calc(100vh - 57px);
+      overflow: hidden;
+    }
+
+    /* ─── Viewer Column ─────────────────────────────────────── */
+    .viewer-col {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .viewer-wrapper {
+      position: relative;
+      flex: 1;
+      background: #0a0a0f;
+      overflow: hidden;
+    }
+
+    model-viewer {
+      width: 100%;
+      height: 100%;
+      position: absolute;
+      top: 0; left: 0;
+      --progress-bar-color: var(--accent);
+    }
+
+    #mv-obra { z-index: 2; }
+    #mv-arq  { z-index: 1; }
+
+    /* Placeholder when no model loaded */
+    .viewer-placeholder {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      color: var(--text-muted);
+      z-index: 0;
+      pointer-events: none;
+    }
+    .viewer-placeholder .icon { font-size: 3rem; }
+    .viewer-placeholder p { font-size: .9rem; }
+
+    /* Floating viewer controls */
+    .viewer-controls-bar {
+      position: absolute;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 8px;
+      z-index: 10;
+    }
+
+    /* Quick-layer pills */
+    .quick-pills {
+      display: flex;
+      gap: 6px;
+      padding: 10px 16px;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+    }
+    .quick-pill {
+      flex: 1;
+      padding: 8px 4px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: .78rem;
+      cursor: pointer;
+      transition: all .2s;
+      text-align: center;
+    }
+    .quick-pill.active { background: var(--accent); border-color: var(--accent); color: #000; font-weight: 700; }
+
+    /* ─── Sidebar ────────────────────────────────────────────── */
+    .sidebar {
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      gap: 0;
+    }
+
+    .sidebar-section {
+      padding: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .sidebar-section h2 {
+      font-size: .8rem;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--text-muted);
+      margin-bottom: 12px;
+    }
+
+    /* ─── Upload Cards ───────────────────────────────────────── */
+    .upload-card {
+      border: 2px dashed var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      margin-bottom: 10px;
+      transition: border-color .2s;
+      cursor: pointer;
+    }
+    .upload-card:hover { border-color: var(--accent); }
+    .upload-card.loaded { border-style: solid; }
+    .upload-card.obra-card.loaded  { border-color: var(--obra-color); }
+    .upload-card.arq-card.loaded   { border-color: var(--arq-color); }
+
+    .upload-card-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .upload-badge {
+      width: 28px; height: 28px;
+      border-radius: 6px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1rem;
+      flex-shrink: 0;
+    }
+    .obra-badge { background: rgba(249,115,22,.15); }
+    .arq-badge  { background: rgba(59,130,246,.15); }
+
+    .upload-card-header span { font-size: .9rem; font-weight: 600; }
+
+    .file-label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 12px;
+      background: var(--surface2);
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: .8rem;
+      color: var(--text-muted);
+      transition: background .2s;
+    }
+    .file-label:hover { background: var(--border); }
+    .file-label input[type="file"] { display: none; }
+    .file-status {
+      font-size: .75rem;
+      margin-top: 6px;
+      color: var(--text-muted);
+      min-height: 16px;
+    }
+    .file-status.ok { color: #4ade80; }
+    .file-status.err { color: #f87171; }
+
+    /* ─── Project Info ───────────────────────────────────────── */
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-bottom: 10px;
+    }
+    .form-group label {
+      font-size: .75rem;
+      color: var(--text-muted);
+    }
+    .form-group input {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      color: var(--text);
+      font-size: .85rem;
+      outline: none;
+      transition: border-color .2s;
+    }
+    .form-group input:focus { border-color: var(--accent); }
+
+    /* ─── Layer Controls ─────────────────────────────────────── */
+    .layer-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 0;
+    }
+    .layer-row + .layer-row { border-top: 1px solid var(--border); }
+
+    .layer-check {
+      width: 18px; height: 18px;
+      accent-color: var(--accent);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .layer-icon {
+      width: 24px; height: 24px;
+      border-radius: 5px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: .85rem;
+      flex-shrink: 0;
+    }
+    .obra-icon { background: rgba(249,115,22,.2); }
+    .arq-icon  { background: rgba(59,130,246,.2); }
+
+    .layer-name {
+      flex: 1;
+      font-size: .85rem;
+      font-weight: 600;
+    }
+
+    .layer-opacity-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      width: 120px;
+    }
+    input[type="range"] {
+      -webkit-appearance: none;
+      flex: 1;
+      height: 4px;
+      border-radius: 2px;
+      background: var(--border);
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px; height: 14px;
+      border-radius: 50%;
+      background: var(--accent);
+      cursor: pointer;
+    }
+    .opacity-val {
+      font-size: .72rem;
+      color: var(--text-muted);
+      width: 30px;
+      text-align: right;
+    }
+
+    /* ─── Scale Controls ─────────────────────────────────────── */
+    .scale-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 4px;
+    }
+    .scale-row label { font-size: .8rem; color: var(--text-muted); flex-shrink: 0; }
+    .scale-val { font-size: .8rem; width: 40px; text-align: right; }
+
+    /* ─── Buttons ────────────────────────────────────────────── */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 9px 16px;
+      border-radius: 9px;
+      border: none;
+      cursor: pointer;
+      font-size: .85rem;
+      font-weight: 600;
+      transition: all .2s;
+      text-decoration: none;
+    }
+    .btn:disabled { opacity: .4; cursor: not-allowed; }
+    .btn-primary  { background: var(--accent); color: #000; }
+    .btn-primary:not(:disabled):hover  { background: #7dd3fc; }
+    .btn-outline  { background: transparent; border: 1px solid var(--border); color: var(--text); }
+    .btn-outline:hover  { border-color: var(--accent); color: var(--accent); }
+    .btn-ar {
+      background: linear-gradient(135deg, #6366f1, #8b5cf6);
+      color: #fff;
+      font-size: 1rem;
+      padding: 12px 20px;
+      width: 100%;
+      border-radius: var(--radius);
+      box-shadow: 0 4px 16px rgba(99,102,241,.4);
+    }
+    .btn-ar:not(:disabled):hover { filter: brightness(1.1); }
+    .btn-sm { padding: 6px 12px; font-size: .78rem; }
+
+    .btn-group { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    /* ─── QR Code Section ────────────────────────────────────── */
+    .qr-card {
+      background: var(--surface2);
+      border-radius: var(--radius);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      border: 1px solid var(--border);
+    }
+    #qrcode-container {
+      background: #fff;
+      padding: 10px;
+      border-radius: 8px;
+      display: inline-block;
+      min-width: 200px;
+      min-height: 200px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #qrcode-container canvas, #qrcode-container img {
+      display: block;
+    }
+    .qr-project-name {
+      font-size: .85rem;
+      color: var(--text-muted);
+      text-align: center;
+      max-width: 200px;
+      word-break: break-word;
+    }
+    .qr-placeholder {
+      color: var(--text-muted);
+      font-size: .8rem;
+      text-align: center;
+      padding: 20px;
+    }
+
+    /* ─── AR not supported warning ───────────────────────────── */
+    #ar-warning {
+      display: none;
+      background: rgba(239,68,68,.1);
+      border: 1px solid rgba(239,68,68,.4);
+      color: #fca5a5;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: .8rem;
+      margin-top: 8px;
+    }
+
+    /* ─── Loading overlay ────────────────────────────────────── */
+    #loading-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(15,23,42,.85);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+      gap: 16px;
+      display: none;
+    }
+    .spinner {
+      width: 48px; height: 48px;
+      border: 4px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin .8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ─── Toast ──────────────────────────────────────────────── */
+    #toast {
+      position: fixed;
+      bottom: 80px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 20px;
+      border-radius: 20px;
+      font-size: .85rem;
+      opacity: 0;
+      transition: all .3s;
+      z-index: 999;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* ─── Welcome Screen ─────────────────────────────────────── */
+    #welcome-screen {
+      position: fixed;
+      inset: 0;
+      background: var(--bg);
+      z-index: 500;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .welcome-card {
+      background: var(--surface);
+      border-radius: 20px;
+      padding: 32px;
+      max-width: 480px;
+      width: 100%;
+      box-shadow: var(--shadow);
+      border: 1px solid var(--border);
+    }
+    .welcome-card h2 {
+      font-size: 1.4rem;
+      margin-bottom: 8px;
+      color: var(--accent);
+    }
+    .welcome-card p {
+      color: var(--text-muted);
+      font-size: .9rem;
+      margin-bottom: 20px;
+      line-height: 1.6;
+    }
+    .steps {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 24px;
+    }
+    .step {
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+    }
+    .step-num {
+      width: 24px; height: 24px;
+      border-radius: 50%;
+      background: var(--accent);
+      color: #000;
+      font-size: .75rem;
+      font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+    .step p { font-size: .85rem; color: var(--text-muted); line-height: 1.5; }
+
+    /* ─── AR Overlay (on mobile, full-screen AR button) ──────── */
+    .ar-section {
+      padding: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    /* ─── Responsive: Mobile ─────────────────────────────────── */
+    @media (max-width: 768px) {
+      .main-layout {
+        grid-template-columns: 1fr;
+        grid-template-rows: 1fr auto;
+        height: calc(100vh - 57px);
+      }
+
+      .sidebar {
+        border-left: none;
+        border-top: 1px solid var(--border);
+        max-height: 45vh;
+        overflow-y: auto;
+      }
+
+      .sidebar-section { padding: 12px; }
+
+      /* Hide upload & QR on mobile by default; show via tab */
+      .mobile-hidden { display: none; }
+
+      .mobile-tabs {
+        display: flex;
+        background: var(--surface);
+        border-bottom: 1px solid var(--border);
+      }
+      .mobile-tab {
+        flex: 1;
+        padding: 10px;
+        text-align: center;
+        font-size: .78rem;
+        color: var(--text-muted);
+        cursor: pointer;
+        border-bottom: 2px solid transparent;
+        transition: all .2s;
+      }
+      .mobile-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+      .viewer-col { height: 100%; }
+      .viewer-wrapper { height: 100%; }
+    }
+
+    @media (min-width: 769px) {
+      .mobile-tabs { display: none; }
+      .mobile-hidden { display: block; }
+    }
+
+    /* ─── Print QR ───────────────────────────────────────────── */
+    @media print {
+      body > *:not(#print-area) { display: none !important; }
+      #print-area {
+        display: flex !important;
+        flex-direction: column;
+        align-items: center;
+        gap: 16px;
+        padding: 40px;
+      }
+      #print-area h2 { font-size: 1.4rem; }
+    }
+    #print-area { display: none; }
+
+    /* ─── Scrollbar ──────────────────────────────────────────── */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+    /* ─── Utility ────────────────────────────────────────────── */
+    .flex-row { display: flex; gap: 8px; align-items: center; }
+    .mt-8 { margin-top: 8px; }
+    .w-full { width: 100%; }
+    .text-sm { font-size: .8rem; }
+    .text-muted { color: var(--text-muted); }
+
+    /* Local warning banner */
+    #local-warning {
+      background: rgba(251,191,36,.1);
+      border: 1px solid rgba(251,191,36,.4);
+      color: #fde68a;
+      padding: 8px 14px;
+      font-size: .78rem;
+      text-align: center;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════════════════════
+     WELCOME SCREEN
+════════════════════════════════════════════════════════════ -->
+<div id="welcome-screen">
+  <div class="welcome-card">
+    <h2>🏗️ Visualizador AR</h2>
+    <p>Carregue os modelos 3D do projeto e visualize em Realidade Aumentada diretamente no seu celular.</p>
+
+    <div class="steps">
+      <div class="step">
+        <div class="step-num">1</div>
+        <p>Carregue o arquivo <strong>.glb</strong> da <span style="color:var(--obra-color)">Obra</span> (estrutura/fundação)</p>
+      </div>
+      <div class="step">
+        <div class="step-num">2</div>
+        <p>Carregue o arquivo <strong>.glb</strong> da <span style="color:var(--arq-color)">Arquitetura</span> (acabamentos/fachada)</p>
+      </div>
+      <div class="step">
+        <div class="step-num">3</div>
+        <p>Ajuste as camadas, gere o QR Code e compartilhe com o cliente</p>
+      </div>
+      <div class="step">
+        <div class="step-num">4</div>
+        <p>O cliente escaneia e vê o projeto em AR no próprio celular</p>
+      </div>
+    </div>
+
+    <button class="btn btn-primary w-full" onclick="closeWelcome()">Começar →</button>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════
+     LOCAL HOSTING WARNING
+════════════════════════════════════════════════════════════ -->
+<div id="local-warning">
+  ⚠️ Você está rodando localmente. Para compartilhar o QR Code, hospede esta página online (Netlify, GitHub Pages ou Vercel).
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════
+     HEADER
+════════════════════════════════════════════════════════════ -->
+<header>
+  <div class="header-left">
+    <h1>🏗️ Visualizador AR</h1>
+    <span id="project-title-display"></span>
+  </div>
+  <div class="flex-row">
+    <button class="btn btn-outline btn-sm" onclick="takeScreenshot()" title="Capturar tela">📷</button>
+    <button class="btn btn-outline btn-sm" onclick="resetCamera()" title="Resetar câmera">↺ Reset</button>
+  </div>
+</header>
+
+<!-- ═══════════════════════════════════════════════════════════
+     MAIN LAYOUT
+════════════════════════════════════════════════════════════ -->
+<div class="main-layout">
+
+  <!-- ── Viewer Column ── -->
+  <div class="viewer-col">
+    <div class="viewer-wrapper" id="viewer-wrapper">
+
+      <!-- Placeholder when nothing loaded -->
+      <div class="viewer-placeholder" id="viewer-placeholder">
+        <div class="icon">🏠</div>
+        <p>Carregue os modelos para visualizar</p>
+      </div>
+
+      <!-- Model Viewer: ARQUITETURA (base layer) -->
+      <model-viewer
+        id="mv-arq"
+        ar
+        ar-modes="webxr scene-viewer quick-look"
+        camera-controls
+        touch-action="pan-y"
+        shadow-intensity="1"
+        ar-scale="fixed"
+        auto-rotate
+        auto-rotate-delay="3000"
+        environment-image="neutral"
+        style="display:none"
+      ></model-viewer>
+
+      <!-- Model Viewer: OBRA (top layer, semi-transparent) -->
+      <model-viewer
+        id="mv-obra"
+        camera-controls
+        touch-action="pan-y"
+        shadow-intensity="0"
+        style="display:none; opacity:0.7;"
+      ></model-viewer>
+
+    </div>
+
+    <!-- Quick mode pills -->
+    <div class="quick-pills">
+      <button class="quick-pill" id="pill-obra" onclick="setMode('obra')">🔧 Só Obra</button>
+      <button class="quick-pill active" id="pill-both" onclick="setMode('both')">⚡ Completo</button>
+      <button class="quick-pill" id="pill-arq" onclick="setMode('arq')">🏠 Só Arq.</button>
+    </div>
+  </div>
+
+  <!-- ── Sidebar ── -->
+  <aside class="sidebar">
+
+    <!-- Mobile Tabs -->
+    <div class="mobile-tabs">
+      <div class="mobile-tab active" onclick="mobileTab(this,'upload')">Upload</div>
+      <div class="mobile-tab" onclick="mobileTab(this,'layers')">Camadas</div>
+      <div class="mobile-tab" onclick="mobileTab(this,'ar')">AR</div>
+      <div class="mobile-tab" onclick="mobileTab(this,'qr')">QR</div>
+    </div>
+
+    <!-- ── Upload Section ── -->
+    <div class="sidebar-section" id="sec-upload">
+      <h2>Upload de Modelos</h2>
+
+      <!-- Project Name -->
+      <div class="form-group">
+        <label>Nome do Projeto</label>
+        <input type="text" id="project-name" placeholder="Ex: Residencial Clayton e Erika"
+          oninput="onProjectNameChange(this.value)" />
+      </div>
+
+      <!-- Obra Card -->
+      <div class="upload-card obra-card" id="card-obra" onclick="document.getElementById('input-obra').click()">
+        <div class="upload-card-header">
+          <div class="upload-badge obra-badge">🔧</div>
+          <span>Modelo de Obra</span>
+        </div>
+        <label class="file-label" onclick="event.stopPropagation()">
+          <input type="file" id="input-obra" accept=".glb,.gltf" onchange="loadModel('obra', this)" />
+          📂 Escolher arquivo .glb
+        </label>
+        <div class="file-status" id="status-obra">Nenhum arquivo selecionado</div>
+      </div>
+
+      <!-- Arquitetura Card -->
+      <div class="upload-card arq-card" id="card-arq" onclick="document.getElementById('input-arq').click()">
+        <div class="upload-card-header">
+          <div class="upload-badge arq-badge">🏠</div>
+          <span>Modelo de Arquitetura</span>
+        </div>
+        <label class="file-label" onclick="event.stopPropagation()">
+          <input type="file" id="input-arq" accept=".glb,.gltf" onchange="loadModel('arq', this)" />
+          📂 Escolher arquivo .glb
+        </label>
+        <div class="file-status" id="status-arq">Nenhum arquivo selecionado</div>
+      </div>
+
+      <!-- Dimensions -->
+      <div class="flex-row mt-8">
+        <div class="form-group" style="flex:1">
+          <label>Largura real (m)</label>
+          <input type="number" id="dim-w" placeholder="Ex: 12" min="0" step="0.1" />
+        </div>
+        <div class="form-group" style="flex:1">
+          <label>Comprimento real (m)</label>
+          <input type="number" id="dim-l" placeholder="Ex: 20" min="0" step="0.1" />
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Layer Controls ── -->
+    <div class="sidebar-section" id="sec-layers">
+      <h2>Camadas do Projeto</h2>
+
+      <!-- Obra Layer -->
+      <div class="layer-row">
+        <input type="checkbox" class="layer-check" id="toggle-obra" checked onchange="toggleLayer('obra')" />
+        <div class="layer-icon obra-icon">🔧</div>
+        <span class="layer-name" style="color:var(--obra-color)">Obra</span>
+        <div class="layer-opacity-wrap">
+          <input type="range" id="opacity-obra" min="0" max="100" value="70"
+            oninput="setOpacity('obra', this.value)" />
+          <span class="opacity-val" id="val-obra">70%</span>
+        </div>
+      </div>
+
+      <!-- Arquitetura Layer -->
+      <div class="layer-row">
+        <input type="checkbox" class="layer-check" id="toggle-arq" checked onchange="toggleLayer('arq')" />
+        <div class="layer-icon arq-icon">🏠</div>
+        <span class="layer-name" style="color:var(--arq-color)">Arquitetura</span>
+        <div class="layer-opacity-wrap">
+          <input type="range" id="opacity-arq" min="0" max="100" value="100"
+            oninput="setOpacity('arq', this.value)" />
+          <span class="opacity-val" id="val-arq">100%</span>
+        </div>
+      </div>
+
+      <!-- Scale -->
+      <div class="scale-row mt-8">
+        <label>Escala</label>
+        <input type="range" id="scale-slider" min="25" max="300" value="100"
+          oninput="setScale(this.value)" style="flex:1" />
+        <span class="scale-val" id="val-scale">100%</span>
+      </div>
+    </div>
+
+    <!-- ── AR Section ── -->
+    <div class="ar-section" id="sec-ar">
+      <button class="btn btn-ar" id="btn-ar" onclick="launchAR()" disabled>
+        📱 Ver em Realidade Aumentada
+      </button>
+      <div id="ar-warning">
+        ⚠️ AR não suportado neste dispositivo. Tente no iPhone (Safari) ou Android com Chrome.
+      </div>
+    </div>
+
+    <!-- ── QR Code Section ── -->
+    <div class="sidebar-section" id="sec-qr">
+      <h2>QR Code do Projeto</h2>
+      <div class="qr-card">
+        <div id="qrcode-container">
+          <div class="qr-placeholder">
+            Carregue os modelos para gerar o QR Code
+          </div>
+        </div>
+        <div class="qr-project-name" id="qr-label">—</div>
+        <div class="btn-group" style="justify-content:center">
+          <button class="btn btn-outline btn-sm" id="btn-dl-qr" onclick="downloadQR()" disabled>
+            💾 Baixar PNG
+          </button>
+          <button class="btn btn-outline btn-sm" id="btn-print-qr" onclick="printQR()" disabled>
+            🖨️ Imprimir
+          </button>
+          <button class="btn btn-outline btn-sm" id="btn-copy-link" onclick="copyLink()" disabled>
+            🔗 Copiar Link
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Instructions ── -->
+    <div class="sidebar-section mobile-hidden">
+      <h2>Como Usar</h2>
+      <details style="cursor:pointer">
+        <summary class="text-sm" style="color:var(--accent); margin-bottom:8px">Para o Arquiteto</summary>
+        <ol style="padding-left:16px; font-size:.78rem; color:var(--text-muted); line-height:1.8">
+          <li>Carregue os arquivos .glb de Obra e Arquitetura</li>
+          <li>Preencha o nome do projeto</li>
+          <li>Ajuste as camadas e opacidade</li>
+          <li>Clique em "Gerar QR Code" (automático)</li>
+          <li>Imprima ou mostre ao cliente</li>
+        </ol>
+      </details>
+      <details style="cursor:pointer; margin-top:8px">
+        <summary class="text-sm" style="color:var(--accent); margin-bottom:8px">Para o Cliente</summary>
+        <ol style="padding-left:16px; font-size:.78rem; color:var(--text-muted); line-height:1.8">
+          <li>Escaneie o QR Code</li>
+          <li>Toque em "Ver em Realidade Aumentada"</li>
+          <li>Aponte a câmera para o chão</li>
+          <li>Toque na tela para posicionar</li>
+          <li>Ande ao redor para ver todos os ângulos</li>
+        </ol>
+      </details>
+    </div>
+
+  </aside>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════
+     PRINT AREA (hidden, only for print)
+════════════════════════════════════════════════════════════ -->
+<div id="print-area">
+  <h2 id="print-title">Projeto</h2>
+  <div id="print-qr"></div>
+  <p id="print-url" style="font-size:.7rem; color:#666; word-break:break-all"></p>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════
+     LOADING OVERLAY
+════════════════════════════════════════════════════════════ -->
+<div id="loading-overlay">
+  <div class="spinner"></div>
+  <p id="loading-text">Carregando modelo...</p>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════
+     TOAST
+════════════════════════════════════════════════════════════ -->
+<div id="toast"></div>
+
+<!-- ═══════════════════════════════════════════════════════════
+     JAVASCRIPT
+════════════════════════════════════════════════════════════ -->
+<script>
+/* ─────────────────────────────────────────────────────────────
+   STATE
+───────────────────────────────────────────────────────────── */
+const state = {
+  obraUrl: null,
+  arqUrl:  null,
+  projectName: '',
+  mode: 'both',      // 'obra' | 'arq' | 'both'
+  obraOpacity: 70,
+  arqOpacity: 100,
+  obraVisible: true,
+  arqVisible: true,
+  scale: 100,
+  qrGenerated: false,
+};
+
+const mvObra = document.getElementById('mv-obra');
+const mvArq  = document.getElementById('mv-arq');
+
+/* ─────────────────────────────────────────────────────────────
+   WELCOME
+───────────────────────────────────────────────────────────── */
+function closeWelcome() {
+  document.getElementById('welcome-screen').style.display = 'none';
+}
+
+/* ─────────────────────────────────────────────────────────────
+   LOCAL WARNING
+───────────────────────────────────────────────────────────── */
+(function checkLocal() {
+  const h = location.hostname;
+  if (h === 'localhost' || h === '127.0.0.1' || h === '') {
+    document.getElementById('local-warning').style.display = 'block';
+  }
+})();
+
+/* ─────────────────────────────────────────────────────────────
+   MODEL LOADING
+───────────────────────────────────────────────────────────── */
+function loadModel(type, input) {
+  const file = input.files[0];
+  if (!file) return;
+
+  const statusEl = document.getElementById(`status-${type}`);
+  const cardEl   = document.getElementById(`card-${type}`);
+
+  if (!file.name.match(/\.(glb|gltf)$/i)) {
+    statusEl.textContent = '❌ Formato inválido. Use .glb ou .gltf';
+    statusEl.className = 'file-status err';
+    return;
+  }
+
+  showLoading(`Carregando ${type === 'obra' ? 'Obra' : 'Arquitetura'}...`);
+  statusEl.textContent = '⏳ Carregando...';
+  statusEl.className = 'file-status';
+
+  const url = URL.createObjectURL(file);
+
+  if (type === 'obra') {
+    state.obraUrl = url;
+    mvObra.src = url;
+    mvObra.style.display = 'block';
+    document.getElementById('viewer-placeholder').style.display = 'none';
+
+    mvObra.addEventListener('load', () => {
+      hideLoading();
+      statusEl.textContent = `✅ ${file.name} (${formatSize(file.size)})`;
+      statusEl.className = 'file-status ok';
+      cardEl.classList.add('loaded');
+      syncCameras();
+      updateARButton();
+      tryGenerateQR();
+      showToast('Modelo de Obra carregado!');
+    }, { once: true });
+
+    mvObra.addEventListener('error', () => {
+      hideLoading();
+      statusEl.textContent = '❌ Erro ao carregar o arquivo';
+      statusEl.className = 'file-status err';
+    }, { once: true });
+
+  } else {
+    state.arqUrl = url;
+    mvArq.src = url;
+    mvArq.style.display = 'block';
+    document.getElementById('viewer-placeholder').style.display = 'none';
+
+    mvArq.addEventListener('load', () => {
+      hideLoading();
+      statusEl.textContent = `✅ ${file.name} (${formatSize(file.size)})`;
+      statusEl.className = 'file-status ok';
+      cardEl.classList.add('loaded');
+      syncCameras();
+      updateARButton();
+      tryGenerateQR();
+      showToast('Modelo de Arquitetura carregado!');
+    }, { once: true });
+
+    mvArq.addEventListener('error', () => {
+      hideLoading();
+      statusEl.textContent = '❌ Erro ao carregar o arquivo';
+      statusEl.className = 'file-status err';
+    }, { once: true });
+  }
+
+  updateVisibility();
+}
+
+function formatSize(bytes) {
+  if (bytes < 1024*1024) return (bytes/1024).toFixed(0) + ' KB';
+  return (bytes/(1024*1024)).toFixed(1) + ' MB';
+}
+
+/* ─────────────────────────────────────────────────────────────
+   VISIBILITY & OPACITY
+───────────────────────────────────────────────────────────── */
+function updateVisibility() {
+  const { mode, obraVisible, arqVisible, obraOpacity, arqOpacity } = state;
+
+  const showObra = obraVisible && (mode === 'obra' || mode === 'both');
+  const showArq  = arqVisible  && (mode === 'arq'  || mode === 'both');
+
+  mvObra.style.opacity = showObra ? obraOpacity / 100 : 0;
+  mvArq.style.opacity  = showArq  ? arqOpacity  / 100 : 0;
+
+  // pointer-events so hidden layers don't block interaction
+  mvObra.style.pointerEvents = showObra ? 'auto' : 'none';
+  // mvArq always handles camera if arq is the base viewer
+}
+
+function toggleLayer(type) {
+  if (type === 'obra') {
+    state.obraVisible = document.getElementById('toggle-obra').checked;
+  } else {
+    state.arqVisible  = document.getElementById('toggle-arq').checked;
+  }
+  updateVisibility();
+}
+
+function setOpacity(type, val) {
+  val = parseInt(val);
+  if (type === 'obra') {
+    state.obraOpacity = val;
+    document.getElementById('val-obra').textContent = val + '%';
+  } else {
+    state.arqOpacity  = val;
+    document.getElementById('val-arq').textContent  = val + '%';
+  }
+  updateVisibility();
+}
+
+/* ─────────────────────────────────────────────────────────────
+   MODE (quick pills)
+───────────────────────────────────────────────────────────── */
+function setMode(mode) {
+  state.mode = mode;
+  document.querySelectorAll('.quick-pill').forEach(p => p.classList.remove('active'));
+  document.getElementById('pill-' + mode).classList.add('active');
+  updateVisibility();
+}
+
+/* ─────────────────────────────────────────────────────────────
+   SCALE
+───────────────────────────────────────────────────────────── */
+function setScale(val) {
+  state.scale = parseInt(val);
+  document.getElementById('val-scale').textContent = val + '%';
+  const s = val / 100;
+  // Apply scale via CSS transform on the wrapper
+  // model-viewer doesn't support CSS scale well; we use scale attribute
+  const scaleStr = `${s} ${s} ${s}`;
+  // We scale the container instead
+  document.getElementById('viewer-wrapper').style.transform = `scale(${s})`;
+  document.getElementById('viewer-wrapper').style.transformOrigin = 'center center';
+}
+
+/* ─────────────────────────────────────────────────────────────
+   CAMERA SYNC
+───────────────────────────────────────────────────────────── */
+let syncing = false;
+function syncCameras() {
+  // Sync mvObra camera to follow mvArq
+  mvArq.addEventListener('camera-change', () => {
+    if (syncing) return;
+    syncing = true;
+    try {
+      mvObra.cameraOrbit  = mvArq.cameraOrbit;
+      mvObra.cameraTarget = mvArq.cameraTarget;
+      mvObra.fieldOfView  = mvArq.fieldOfView;
+    } catch(e) {}
+    syncing = false;
+  });
+
+  mvObra.addEventListener('camera-change', () => {
+    if (syncing) return;
+    syncing = true;
+    try {
+      mvArq.cameraOrbit  = mvObra.cameraOrbit;
+      mvArq.cameraTarget = mvObra.cameraTarget;
+      mvArq.fieldOfView  = mvObra.fieldOfView;
+    } catch(e) {}
+    syncing = false;
+  });
+}
+
+/* ─────────────────────────────────────────────────────────────
+   RESET CAMERA
+───────────────────────────────────────────────────────────── */
+function resetCamera() {
+  try {
+    mvArq.cameraOrbit  = 'auto auto auto';
+    mvObra.cameraOrbit = 'auto auto auto';
+    mvArq.fieldOfView  = 'auto';
+    mvObra.fieldOfView = 'auto';
+    // Reset scale
+    document.getElementById('scale-slider').value = 100;
+    setScale(100);
+  } catch(e) {}
+  showToast('Câmera reiniciada');
+}
+
+/* ─────────────────────────────────────────────────────────────
+   AR
+───────────────────────────────────────────────────────────── */
+function updateARButton() {
+  const btn = document.getElementById('btn-ar');
+  const hasAny = state.obraUrl || state.arqUrl;
+  btn.disabled = !hasAny;
+}
+
+function launchAR() {
+  // Choose which model-viewer to activate for AR based on mode
+  // model-viewer AR is bound to its own element
+  let target = null;
+
+  if (state.mode === 'obra' && state.obraUrl) {
+    // Temporarily move AR to obra viewer
+    mvObra.setAttribute('ar', '');
+    mvObra.setAttribute('ar-modes', 'webxr scene-viewer quick-look');
+    target = mvObra;
+  } else if (state.arqUrl) {
+    target = mvArq; // default AR on architecture model
+  } else if (state.obraUrl) {
+    mvObra.setAttribute('ar', '');
+    mvObra.setAttribute('ar-modes', 'webxr scene-viewer quick-look');
+    target = mvObra;
+  }
+
+  if (!target) {
+    showToast('Carregue pelo menos um modelo primeiro');
+    return;
+  }
+
+  if (target.canActivateAR) {
+    target.activateAR();
+  } else {
+    document.getElementById('ar-warning').style.display = 'block';
+    showToast('AR não disponível neste dispositivo');
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   SCREENSHOT
+───────────────────────────────────────────────────────────── */
+async function takeScreenshot() {
+  try {
+    // Use toBlob on the active viewer
+    const activeViewer = state.arqUrl ? mvArq : (state.obraUrl ? mvObra : null);
+    if (!activeViewer) { showToast('Nenhum modelo carregado'); return; }
+
+    const blob = await activeViewer.toBlob({ mimeType: 'image/png', idealAspect: true });
+    const url  = URL.createObjectURL(blob);
+    const a    = document.createElement('a');
+    a.href     = url;
+    a.download = `${state.projectName || 'projeto'}-screenshot.png`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Screenshot salvo!');
+  } catch(e) {
+    showToast('Erro ao capturar screenshot');
+    console.error(e);
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   PROJECT NAME
+───────────────────────────────────────────────────────────── */
+function onProjectNameChange(val) {
+  state.projectName = val.trim();
+  const disp = document.getElementById('project-title-display');
+  disp.textContent = state.projectName ? `— ${state.projectName}` : '';
+  document.getElementById('qr-label').textContent = state.projectName || '—';
+  document.title = state.projectName
+    ? `${state.projectName} | Visualizador AR`
+    : 'Visualizador AR Arquitetônico';
+  // Re-generate QR if we already have models
+  tryGenerateQR();
+}
+
+/* ─────────────────────────────────────────────────────────────
+   QR CODE
+───────────────────────────────────────────────────────────── */
+let qrInstance = null;
+
+function tryGenerateQR() {
+  if (!state.obraUrl && !state.arqUrl) return;
+  generateQR();
+}
+
+function generateQR() {
+  const container = document.getElementById('qrcode-container');
+  container.innerHTML = '';
+
+  const url = buildShareURL();
+
+  try {
+    qrInstance = new QRCode(container, {
+      text: url,
+      width: 200,
+      height: 200,
+      colorDark: '#000000',
+      colorLight: '#ffffff',
+      correctLevel: QRCode.CorrectLevel.M,
+    });
+
+    state.qrGenerated = true;
+    document.getElementById('btn-dl-qr').disabled    = false;
+    document.getElementById('btn-print-qr').disabled = false;
+    document.getElementById('btn-copy-link').disabled = false;
+    document.getElementById('qr-label').textContent  = state.projectName || 'Projeto sem nome';
+  } catch(e) {
+    container.innerHTML = '<div class="qr-placeholder">Erro ao gerar QR Code</div>';
+    console.error(e);
+  }
+}
+
+function buildShareURL() {
+  // When running locally, just use current URL
+  // When hosted, build URL with query params (models need to be hosted too)
+  const base = location.href.split('?')[0].split('#')[0];
+  const params = new URLSearchParams();
+  if (state.projectName) params.set('project', state.projectName);
+  const qs = params.toString();
+  return qs ? `${base}?${qs}` : base;
+}
+
+async function downloadQR() {
+  if (!state.qrGenerated) return;
+
+  // Create a high-res 400x400 QR
+  const offscreen = document.createElement('div');
+  offscreen.style.cssText = 'position:fixed;top:-9999px;left:-9999px;background:#fff;padding:20px;';
+  document.body.appendChild(offscreen);
+
+  const url = buildShareURL();
+  new QRCode(offscreen, {
+    text: url,
+    width: 400,
+    height: 400,
+    colorDark: '#000000',
+    colorLight: '#ffffff',
+    correctLevel: QRCode.CorrectLevel.M,
+  });
+
+  // Wait for QR to render
+  await new Promise(r => setTimeout(r, 400));
+
+  const canvas = offscreen.querySelector('canvas');
+  if (!canvas) {
+    document.body.removeChild(offscreen);
+    showToast('Erro ao gerar QR Code');
+    return;
+  }
+
+  // Add project name below QR
+  const finalCanvas = document.createElement('canvas');
+  const ctx = finalCanvas.getContext('2d');
+  const padding = 20;
+  const textH = state.projectName ? 40 : 0;
+  finalCanvas.width  = 400 + padding*2;
+  finalCanvas.height = 400 + padding*2 + textH;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, finalCanvas.width, finalCanvas.height);
+  ctx.drawImage(canvas, padding, padding, 400, 400);
+
+  if (state.projectName) {
+    ctx.fillStyle = '#333333';
+    ctx.font = 'bold 18px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(state.projectName, finalCanvas.width/2, 400 + padding*2 + 10);
+  }
+
+  document.body.removeChild(offscreen);
+
+  const a = document.createElement('a');
+  a.href = finalCanvas.toDataURL('image/png');
+  a.download = `qrcode-${(state.projectName || 'projeto').replace(/\s+/g,'-')}.png`;
+  a.click();
+  showToast('QR Code baixado!');
+}
+
+function printQR() {
+  if (!state.qrGenerated) return;
+
+  const printArea = document.getElementById('print-area');
+  const printTitle = document.getElementById('print-title');
+  const printQR = document.getElementById('print-qr');
+  const printUrl = document.getElementById('print-url');
+
+  printTitle.textContent = state.projectName || 'Projeto';
+  printUrl.textContent = buildShareURL();
+  printQR.innerHTML = '';
+
+  new QRCode(printQR, {
+    text: buildShareURL(),
+    width: 300,
+    height: 300,
+    colorDark: '#000000',
+    colorLight: '#ffffff',
+    correctLevel: QRCode.CorrectLevel.M,
+  });
+
+  setTimeout(() => window.print(), 300);
+}
+
+function copyLink() {
+  const url = buildShareURL();
+  navigator.clipboard.writeText(url).then(() => {
+    showToast('Link copiado!');
+  }).catch(() => {
+    // Fallback
+    const inp = document.createElement('input');
+    inp.value = url;
+    document.body.appendChild(inp);
+    inp.select();
+    document.execCommand('copy');
+    document.body.removeChild(inp);
+    showToast('Link copiado!');
+  });
+}
+
+/* ─────────────────────────────────────────────────────────────
+   URL PARAMS ON LOAD
+───────────────────────────────────────────────────────────── */
+(function loadFromURL() {
+  const params = new URLSearchParams(location.search);
+  const proj = params.get('project');
+  if (proj) {
+    document.getElementById('project-name').value = proj;
+    onProjectNameChange(proj);
+  }
+})();
+
+/* ─────────────────────────────────────────────────────────────
+   MOBILE TABS
+───────────────────────────────────────────────────────────── */
+const mobileSections = {
+  upload: 'sec-upload',
+  layers: 'sec-layers',
+  ar:     'sec-ar',
+  qr:     'sec-qr',
+};
+
+function mobileTab(el, name) {
+  document.querySelectorAll('.mobile-tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+
+  Object.entries(mobileSections).forEach(([key, id]) => {
+    const sec = document.getElementById(id);
+    if (!sec) return;
+    if (key === name) {
+      sec.style.display = '';
+    } else {
+      // On mobile, hide non-active sections
+      if (window.innerWidth <= 768) sec.style.display = 'none';
+    }
+  });
+}
+
+// Init mobile: show only upload section
+(function initMobile() {
+  if (window.innerWidth <= 768) {
+    Object.entries(mobileSections).forEach(([key, id]) => {
+      const sec = document.getElementById(id);
+      if (!sec) return;
+      sec.style.display = key === 'upload' ? '' : 'none';
+    });
+  }
+})();
+
+/* ─────────────────────────────────────────────────────────────
+   LOADING / TOAST
+───────────────────────────────────────────────────────────── */
+function showLoading(msg) {
+  const ov = document.getElementById('loading-overlay');
+  document.getElementById('loading-text').textContent = msg || 'Carregando...';
+  ov.style.display = 'flex';
+}
+function hideLoading() {
+  document.getElementById('loading-overlay').style.display = 'none';
+}
+
+let toastTimer;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+/* ─────────────────────────────────────────────────────────────
+   PWA SERVICE WORKER
+───────────────────────────────────────────────────────────── */
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+
+/* ─────────────────────────────────────────────────────────────
+   DARK MODE (auto)
+───────────────────────────────────────────────────────────── */
+// Already dark by default; no extra action needed.
+</script>
+
+<!--
+═══════════════════════════════════════════════════════════
+TESTE LOCAL:
+  1. Abra o terminal na pasta do projeto
+  2. Execute: python -m http.server 8080
+     ou: npx serve .
+  3. Acesse: http://localhost:8080
+
+DEPLOY NO NETLIFY:
+  1. Acesse https://netlify.com
+  2. Arraste esta pasta para a área de deploy
+  3. Pronto! URL gerada automaticamente
+
+DEPLOY NO GITHUB PAGES:
+  1. Faça push dos arquivos para um repositório GitHub
+  2. Settings → Pages → Source: main branch
+  3. Aguarde publicação
+
+DEPLOY NO VERCEL:
+  1. npm i -g vercel
+  2. Na pasta do projeto: vercel
+  3. Siga as instruções no terminal
+
+NOTA SOBRE MODELOS:
+  Para que o QR Code funcione com os modelos pré-carregados,
+  os arquivos .glb precisam estar hospedados junto com o HTML.
+  Os arquivos Estrutural.glb e Arquitetonico.glb já estão na
+  pasta e serão servidos automaticamente.
+═══════════════════════════════════════════════════════════
+-->
+</body>
+</html>
