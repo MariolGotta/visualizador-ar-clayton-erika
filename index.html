@@ -116,15 +116,115 @@
     .viewer-placeholder .icon { font-size: 3rem; }
     .viewer-placeholder p { font-size: .9rem; }
 
-    /* Floating viewer controls */
-    .viewer-controls-bar {
+    /* ─── Floating Control Panel ────────────────────────────── */
+    #ctrl-toggle {
       position: absolute;
-      bottom: 16px;
-      left: 50%;
-      transform: translateX(-50%);
+      top: 12px;
+      right: 12px;
+      z-index: 20;
+      width: 44px; height: 44px;
+      border-radius: 50%;
+      background: rgba(30,41,59,.9);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 1.2rem;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: var(--shadow);
+      transition: background .2s;
+    }
+    #ctrl-toggle:hover { background: var(--surface2); }
+    #ctrl-toggle.active { background: var(--accent); color: #000; border-color: var(--accent); }
+
+    #ctrl-panel {
+      position: absolute;
+      bottom: 0; left: 0; right: 0;
+      z-index: 15;
+      background: rgba(15,23,42,.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-top: 1px solid var(--border);
+      padding: 12px 16px 16px;
+      display: none;
+      flex-direction: column;
+      gap: 12px;
+    }
+    #ctrl-panel.open { display: flex; }
+
+    .ctrl-section-label {
+      font-size: .68rem;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--text-muted);
+      margin-bottom: 2px;
+    }
+
+    /* Scale row */
+    .scale-btns {
       display: flex;
+      align-items: center;
       gap: 8px;
-      z-index: 10;
+    }
+    .scale-display {
+      flex: 1;
+      text-align: center;
+      font-size: .9rem;
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    /* D-pad */
+    .ctrl-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 56px);
+      grid-template-rows: repeat(3, 56px);
+      gap: 4px;
+      justify-content: start;
+    }
+    .ctrl-grid .empty { visibility: hidden; }
+
+    /* Depth column */
+    .depth-col {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      align-items: center;
+    }
+    .depth-label {
+      font-size: .65rem;
+      color: var(--text-muted);
+      text-align: center;
+    }
+
+    /* All control buttons */
+    .ctrl-btn {
+      width: 56px; height: 56px;
+      border-radius: 10px;
+      background: rgba(71,85,105,.7);
+      border: 1px solid rgba(100,116,139,.5);
+      color: var(--text);
+      font-size: 1.4rem;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      transition: background .1s, transform .1s;
+      -webkit-user-select: none; user-select: none;
+      touch-action: none;
+    }
+    .ctrl-btn:active, .ctrl-btn.pressing {
+      background: rgba(56,189,248,.3);
+      border-color: var(--accent);
+      transform: scale(.93);
+    }
+    .ctrl-btn.wide { width: auto; padding: 0 18px; flex: 1; }
+    .ctrl-btn.scale-plus  { background: rgba(34,197,94,.15);  border-color: rgba(34,197,94,.4); }
+    .ctrl-btn.scale-minus { background: rgba(239,68,68,.15);  border-color: rgba(239,68,68,.4); }
+    .ctrl-btn.center-btn  { background: rgba(99,102,241,.2);  border-color: rgba(99,102,241,.5); font-size: 1rem; }
+
+    /* Combined row: dpad + depth side-by-side */
+    .ctrl-row {
+      display: flex;
+      gap: 16px;
+      align-items: center;
     }
 
     /* Quick-layer pills */
@@ -684,6 +784,57 @@
         style="display:none; opacity:0.7;"
       ></model-viewer>
 
+      <!-- Toggle button -->
+      <button id="ctrl-toggle" onclick="toggleCtrlPanel()" title="Controles de posição">⚙️</button>
+
+      <!-- Floating Control Panel -->
+      <div id="ctrl-panel">
+
+        <!-- ESCALA -->
+        <div>
+          <div class="ctrl-section-label">⬛ Escala / Zoom</div>
+          <div class="scale-btns">
+            <button class="ctrl-btn scale-minus wide" id="btn-zm2" data-action="zoom" data-delta="8">−−</button>
+            <button class="ctrl-btn scale-minus wide" id="btn-zm1" data-action="zoom" data-delta="3">−</button>
+            <div class="scale-display" id="scale-display">100%</div>
+            <button class="ctrl-btn scale-plus wide"  id="btn-zp1" data-action="zoom" data-delta="-3">+</button>
+            <button class="ctrl-btn scale-plus wide"  id="btn-zp2" data-action="zoom" data-delta="-8">++</button>
+          </div>
+        </div>
+
+        <!-- POSIÇÃO + PROFUNDIDADE -->
+        <div>
+          <div class="ctrl-section-label">✛ Posição &amp; Profundidade</div>
+          <div class="ctrl-row">
+
+            <!-- D-pad -->
+            <div class="ctrl-grid">
+              <div class="empty"></div>
+              <button class="ctrl-btn" id="btn-up"    data-action="pan" data-dx="0"    data-dy="0.15">↑</button>
+              <div class="empty"></div>
+              <button class="ctrl-btn" id="btn-left"  data-action="pan" data-dx="-0.15" data-dy="0">←</button>
+              <button class="ctrl-btn center-btn" onclick="resetPosition()" title="Resetar posição">✛</button>
+              <button class="ctrl-btn" id="btn-right" data-action="pan" data-dx="0.15"  data-dy="0">→</button>
+              <div class="empty"></div>
+              <button class="ctrl-btn" id="btn-down"  data-action="pan" data-dx="0"    data-dy="-0.15">↓</button>
+              <div class="empty"></div>
+            </div>
+
+            <!-- Depth controls -->
+            <div class="depth-col">
+              <div class="depth-label">Mais<br>perto</div>
+              <button class="ctrl-btn" style="width:56px;height:56px" id="btn-near2" data-action="depth" data-delta="-0.5">⬆︎⬆︎</button>
+              <button class="ctrl-btn" style="width:56px;height:56px" id="btn-near1" data-action="depth" data-delta="-0.15">⬆︎</button>
+              <button class="ctrl-btn" style="width:56px;height:56px" id="btn-far1"  data-action="depth" data-delta="0.15">⬇︎</button>
+              <button class="ctrl-btn" style="width:56px;height:56px" id="btn-far2"  data-action="depth" data-delta="0.5">⬇︎⬇︎</button>
+              <div class="depth-label">Mais<br>longe</div>
+            </div>
+
+          </div>
+        </div>
+
+      </div><!-- /ctrl-panel -->
+
     </div>
 
     <!-- Quick mode pills -->
@@ -1042,18 +1193,159 @@ function setMode(mode) {
 }
 
 /* ─────────────────────────────────────────────────────────────
-   SCALE
+   FLOATING CONTROL PANEL
 ───────────────────────────────────────────────────────────── */
+
+// Camera state tracking
+const camState = {
+  fov:    30,      // degrees — smaller = zoom in (model bigger)
+  panX:   0,       // meters
+  panY:   0,       // meters
+  radius: null,    // null = auto-detect on first use
+};
+
+// Toggle panel visibility
+function toggleCtrlPanel() {
+  const panel  = document.getElementById('ctrl-panel');
+  const toggle = document.getElementById('ctrl-toggle');
+  const isOpen = panel.classList.toggle('open');
+  toggle.classList.toggle('active', isOpen);
+  toggle.textContent = isOpen ? '✕' : '⚙️';
+}
+
+// ── Zoom (field-of-view) ──────────────────────────────────
+function applyZoom() {
+  const fovStr = camState.fov + 'deg';
+  mvArq.fieldOfView = fovStr;
+  mvObra.fieldOfView = fovStr;
+  // Show as percentage: 30deg baseline = 100%
+  const pct = Math.round(30 / camState.fov * 100);
+  document.getElementById('scale-display').textContent = pct + '%';
+  // keep sidebar slider in sync
+  const slider = document.getElementById('scale-slider');
+  if (slider) {
+    slider.value = Math.min(300, Math.max(25, pct));
+    document.getElementById('val-scale').textContent = pct + '%';
+  }
+}
+
+function zoomBy(delta) {
+  camState.fov = Math.max(4, Math.min(75, camState.fov + delta));
+  applyZoom();
+}
+
+// ── Pan (camera-target X/Y) ───────────────────────────────
+function applyPan() {
+  const t = `${camState.panX.toFixed(3)}m ${camState.panY.toFixed(3)}m 0m`;
+  mvArq.cameraTarget = t;
+  mvObra.cameraTarget = t;
+}
+
+function panBy(dx, dy) {
+  camState.panX += dx;
+  camState.panY += dy;
+  applyPan();
+}
+
+// ── Depth (camera-orbit radius) ───────────────────────────
+function getOrbitRadius() {
+  if (camState.radius !== null) return camState.radius;
+  try {
+    const o = mvArq.getCameraOrbit();
+    camState.radius = o.radius;
+  } catch(e) {
+    camState.radius = 5;
+  }
+  return camState.radius;
+}
+
+function applyDepth() {
+  const r = camState.radius.toFixed(2);
+  // Preserve current theta/phi from the viewer, only update radius
+  try {
+    const o = mvArq.getCameraOrbit();
+    const tDeg = (o.theta * 180 / Math.PI).toFixed(1);
+    const pDeg = (o.phi   * 180 / Math.PI).toFixed(1);
+    const orbitStr = `${tDeg}deg ${pDeg}deg ${r}m`;
+    mvArq.cameraOrbit = orbitStr;
+    mvObra.cameraOrbit = orbitStr;
+  } catch(e) {}
+}
+
+function depthBy(delta) {
+  getOrbitRadius();
+  camState.radius = Math.max(0.3, camState.radius + delta);
+  applyDepth();
+}
+
+// ── Reset position ────────────────────────────────────────
+function resetPosition() {
+  camState.panX   = 0;
+  camState.panY   = 0;
+  camState.radius = null;
+  camState.fov    = 30;
+  mvArq.cameraTarget = 'auto';
+  mvObra.cameraTarget = 'auto';
+  mvArq.fieldOfView  = 'auto';
+  mvObra.fieldOfView = 'auto';
+  mvArq.cameraOrbit  = 'auto auto auto';
+  mvObra.cameraOrbit = 'auto auto auto';
+  document.getElementById('scale-display').textContent = '100%';
+  showToast('Posição reiniciada');
+}
+
+// ── Long-press / hold to repeat ───────────────────────────
+let holdTimer = null;
+let holdInterval = null;
+
+function startHold(btn) {
+  btn.classList.add('pressing');
+  fireAction(btn); // fire immediately on first press
+  holdTimer = setTimeout(() => {
+    holdInterval = setInterval(() => fireAction(btn), 80);
+  }, 350);
+}
+
+function stopHold(btn) {
+  btn.classList.remove('pressing');
+  clearTimeout(holdTimer);
+  clearInterval(holdInterval);
+  holdTimer = null;
+  holdInterval = null;
+}
+
+function fireAction(btn) {
+  const action = btn.dataset.action;
+  if (action === 'zoom') {
+    zoomBy(parseFloat(btn.dataset.delta));
+  } else if (action === 'pan') {
+    panBy(parseFloat(btn.dataset.dx), parseFloat(btn.dataset.dy));
+  } else if (action === 'depth') {
+    depthBy(parseFloat(btn.dataset.delta));
+  }
+}
+
+// Attach hold listeners to all ctrl-btn elements with data-action
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('.ctrl-btn[data-action]').forEach(btn => {
+    // Touch
+    btn.addEventListener('touchstart', e => { e.preventDefault(); startHold(btn); }, { passive: false });
+    btn.addEventListener('touchend',   e => { e.preventDefault(); stopHold(btn);  }, { passive: false });
+    btn.addEventListener('touchcancel',e => { stopHold(btn); });
+    // Mouse (desktop)
+    btn.addEventListener('mousedown', () => startHold(btn));
+    btn.addEventListener('mouseup',   () => stopHold(btn));
+    btn.addEventListener('mouseleave',() => stopHold(btn));
+  });
+});
+
+// ── Sidebar scale slider (keep in sync) ───────────────────
 function setScale(val) {
   state.scale = parseInt(val);
   document.getElementById('val-scale').textContent = val + '%';
-  const s = val / 100;
-  // Apply scale via CSS transform on the wrapper
-  // model-viewer doesn't support CSS scale well; we use scale attribute
-  const scaleStr = `${s} ${s} ${s}`;
-  // We scale the container instead
-  document.getElementById('viewer-wrapper').style.transform = `scale(${s})`;
-  document.getElementById('viewer-wrapper').style.transformOrigin = 'center center';
+  // Convert percentage to FOV: 100% = 30deg, 200% = 15deg, 50% = 60deg
+  camState.fov = Math.round(30 / (val / 100));
+  applyZoom();
 }
 
 /* ─────────────────────────────────────────────────────────────
@@ -1089,15 +1381,8 @@ function syncCameras() {
    RESET CAMERA
 ───────────────────────────────────────────────────────────── */
 function resetCamera() {
-  try {
-    mvArq.cameraOrbit  = 'auto auto auto';
-    mvObra.cameraOrbit = 'auto auto auto';
-    mvArq.fieldOfView  = 'auto';
-    mvObra.fieldOfView = 'auto';
-    // Reset scale
-    document.getElementById('scale-slider').value = 100;
-    setScale(100);
-  } catch(e) {}
+  resetPosition();
+  document.getElementById('scale-slider').value = 100;
   showToast('Câmera reiniciada');
 }
 
