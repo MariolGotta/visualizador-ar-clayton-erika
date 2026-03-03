@@ -1216,10 +1216,18 @@ function generateQR() {
   }
 }
 
+// URL de produção no GitHub Pages — sempre usada no QR Code
+const PRODUCTION_URL = 'https://mariolgotta.github.io/visualizador-ar-clayton-erika/';
+
 function buildShareURL() {
-  // When running locally, just use current URL
-  // When hosted, build URL with query params (models need to be hosted too)
-  const base = location.href.split('?')[0].split('#')[0];
+  // Se estiver no GitHub Pages, usa a URL real; se local, usa a produção
+  const isLocal = ['localhost', '127.0.0.1', ''].includes(location.hostname)
+    || location.protocol === 'file:';
+
+  const base = isLocal
+    ? PRODUCTION_URL
+    : (location.href.split('?')[0].split('#')[0]);
+
   const params = new URLSearchParams();
   if (state.projectName) params.set('project', state.projectName);
   const qs = params.toString();
